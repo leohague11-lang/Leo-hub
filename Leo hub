@@ -1,0 +1,261 @@
+-- SERVICES
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+-- PLAYER
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+-- CONTROLS (RAW INPUT)
+local PlayerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+local Controls = PlayerModule:GetControls()
+
+-- VARIABLES
+local char, hum, hrp
+local flying = false
+local speed = 60
+local bv, bg
+local upHeld = false
+
+-- CHARACTER SETUP
+local function setupCharacter(c)
+	char = c
+	hum = c:WaitForChild("Humanoid")
+	hrp = c:WaitForChild("HumanoidRootPart")
+
+	flying = false
+	if bv then bv:Destroy() bv = nil end
+	if bg then bg:Destroy() bg = nil end
+end
+
+setupCharacter(player.Character or player.CharacterAdded:Wait())
+player.CharacterAdded:Connect(setupCharacter)
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "LeoHub"
+gui.ResetOnSpawn = false
+gui.Parent = player.PlayerGui
+
+-- MAIN FRAME
+local frame = Instance.new("Frame")
+frame.Parent = gui
+frame.Size = UDim2.fromScale(0.38, 0.32)
+frame.Position = UDim2.fromScale(0.05, 0.3)
+frame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+frame.BorderSizePixel = 0
+frame.Active = true
+Instance.new("UICorner", frame)
+
+-- TITLE
+local title = Instance.new("TextLabel")
+title.Parent = frame
+title.Size = UDim2.fromScale(1, 0.18)
+title.BackgroundTransparency = 1
+title.Text = "Leo Hub"
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.TextColor3 = Color3.new(1,1,1)
+
+-- FLY BUTTON
+local flyBtn = Instance.new("TextButton")
+flyBtn.Parent = frame
+flyBtn.Size = UDim2.fromScale(0.8, 0.2)
+flyBtn.Position = UDim2.fromScale(0.1, 0.22)
+flyBtn.Text = "Fly: OFF"
+flyBtn.TextScaled = true
+flyBtn.Font = Enum.Font.GothamBold
+flyBtn.BackgroundColor3 = Color3.fromRGB(40,40,40)
+flyBtn.TextColor3 = Color3.new(1,1,1)
+flyBtn.BorderSizePixel = 0
+Instance.new("UICorner", flyBtn)
+
+-- PLUS
+local plus = Instance.new("TextButton")
+plus.Parent = frame
+plus.Size = UDim2.fromScale(0.35, 0.18)
+plus.Position = UDim2.fromScale(0.1, 0.5)
+plus.Text = "+"
+plus.TextScaled = true
+plus.Font = Enum.Font.GothamBold
+plus.BackgroundColor3 = Color3.fromRGB(60,60,60)
+plus.TextColor3 = Color3.new(1,1,1)
+Instance.new("UICorner", plus)
+
+-- MINUS
+local minus = Instance.new("TextButton")
+minus.Parent = frame
+minus.Size = UDim2.fromScale(0.35, 0.18)
+minus.Position = UDim2.fromScale(0.55, 0.5)
+minus.Text = "-"
+minus.TextScaled = true
+minus.Font = Enum.Font.GothamBold
+minus.BackgroundColor3 = Color3.fromRGB(60,60,60)
+minus.TextColor3 = Color3.new(1,1,1)
+Instance.new("UICorner", minus)
+
+-- SPEED NUMBER
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Parent = frame
+speedLabel.Size = UDim2.fromScale(0.2, 0.18)
+speedLabel.Position = UDim2.fromScale(0.4, 0.5)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = tostring(speed)
+speedLabel.TextScaled = true
+speedLabel.Font = Enum.Font.GothamBold
+speedLabel.TextColor3 = Color3.new(1,1,1)
+
+-- LOGO TOGGLE BUTTON (TOP LEFT)
+local toggleBtn = Instance.new("ImageButton")
+toggleBtn.Parent = gui
+toggleBtn.Size = UDim2.fromScale(0.085, 0.085)
+toggleBtn.Position = UDim2.fromScale(0.02, 0.05)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(40,40,40)
+toggleBtn.BorderSizePixel = 0
+toggleBtn.ZIndex = 20
+
+-- 🔁 PUT YOUR CHATGPT-STYLE IMAGE ID HERE
+toggleBtn.Image = "rbxassetid://1234567890"
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(1, 0)
+toggleCorner.Parent = toggleBtn
+
+-- MENU TOGGLE
+local menuOpen = true
+toggleBtn.MouseButton1Click:Connect(function()
+	menuOpen = not menuOpen
+	frame.Visible = menuOpen
+end)
+
+-- DRAG LOGO
+local draggingLogo = false
+local logoDragStart
+local logoStartPos
+
+toggleBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch
+	or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		draggingLogo = true
+		logoDragStart = input.Position
+		logoStartPos = toggleBtn.Position
+	end
+end)
+
+UIS.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch
+	or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		draggingLogo = false
+	end
+end)
+
+UIS.InputChanged:Connect(function(input)
+	if draggingLogo then
+		local d = input.Position - logoDragStart
+		toggleBtn.Position = UDim2.new(
+			logoStartPos.X.Scale, logoStartPos.X.Offset + d.X,
+			logoStartPos.Y.Scale, logoStartPos.Y.Offset + d.Y
+		)
+	end
+end)
+
+-- FLY FUNCTIONS
+local function startFly()
+	bv = Instance.new("BodyVelocity")
+	bv.MaxForce = Vector3.new(1e5,1e5,1e5)
+	bv.Parent = hrp
+
+	bg = Instance.new("BodyGyro")
+	bg.MaxTorque = Vector3.new(1e5,1e5,1e5)
+	bg.P = 1e4
+	bg.Parent = hrp
+
+	hum:ChangeState(Enum.HumanoidStateType.Physics)
+	hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll,false)
+	hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown,false)
+end
+
+local function stopFly()
+	if bv then bv:Destroy() bv = nil end
+	if bg then bg:Destroy() bg = nil end
+	hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll,true)
+	hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown,true)
+	hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+
+-- BUTTON LOGIC
+flyBtn.MouseButton1Click:Connect(function()
+	flying = not flying
+	flyBtn.Text = flying and "Fly: ON" or "Fly: OFF"
+	if flying then startFly() else stopFly() end
+end)
+
+plus.MouseButton1Click:Connect(function()
+	speed += 10
+	speedLabel.Text = tostring(speed)
+end)
+
+minus.MouseButton1Click:Connect(function()
+	speed = math.max(20, speed - 10)
+	speedLabel.Text = tostring(speed)
+end)
+
+-- JUMP = UP
+UIS.JumpRequest:Connect(function()
+	if flying then
+		upHeld = true
+		task.delay(0.15, function()
+			upHeld = false
+		end)
+	end
+end)
+
+-- DRAG MENU
+local dragging, dragStart, startPos
+frame.InputBegan:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = i.Position
+		startPos = frame.Position
+	end
+end)
+
+UIS.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+UIS.InputChanged:Connect(function(i)
+	if dragging then
+		local d = i.Position - dragStart
+		frame.Position = UDim2.new(
+			startPos.X.Scale, startPos.X.Offset + d.X,
+			startPos.Y.Scale, startPos.Y.Offset + d.Y
+		)
+	end
+end)
+
+-- FINAL MOVEMENT (FIXED)
+RunService.RenderStepped:Connect(function()
+	if flying and bv and bg then
+		local camCF = camera.CFrame
+		bg.CFrame = CFrame.new(hrp.Position, hrp.Position + camCF.LookVector)
+
+		local raw = Controls:GetMoveVector()
+		local input = Vector3.new(raw.X, 0, -raw.Z)
+		local velocity = Vector3.zero
+
+		if input.Magnitude > 0 then
+			local move = (camCF.RightVector * input.X) + (camCF.LookVector * input.Z)
+			velocity = move.Unit * speed
+		end
+
+		if upHeld then
+			velocity += Vector3.new(0, speed, 0)
+		end
+
+		bv.Velocity = velocity
+	end
+end)
